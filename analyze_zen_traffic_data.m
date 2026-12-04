@@ -17,6 +17,7 @@ function [estimates, summary] = analyze_zen_traffic_data()
     mu = nan(nFiles, 1);
     lambda = nan(nFiles, 1);
     tau = nan(nFiles, 1);
+    trajectoryRMSE = nan(nFiles, 1);
     accelRMSE = nan(nFiles, 1);
     accelR2 = nan(nFiles, 1);
     boundary = false(nFiles, 1);
@@ -47,12 +48,13 @@ function [estimates, summary] = analyze_zen_traffic_data()
             mu(k) = f.mu;
             lambda(k) = f.lambda;
             tau(k) = f.tau;
+            trajectoryRMSE(k) = f.trajectoryRMSE;
             accelRMSE(k) = f.accelerationRMSE;
             accelR2(k) = f.accelerationR2;
             boundary(k) = f.atParameterBoundary;
             status{k} = 'OK';
-            fprintf('car_%02d: gamma=%.4g, mu=%.3f, lambda=%.3f, tau=%.3f s, R2=%.3f\n', ...
-                    k, gamma(k), mu(k), lambda(k), tau(k), accelR2(k));
+            fprintf('car_%02d: gamma=%.4g, mu=%.3f, lambda=%.3f, tau=%.3f s, trajRMSE=%.3f m\n', ...
+                    k, gamma(k), mu(k), lambda(k), tau(k), trajectoryRMSE(k));
         catch ME
             status{k} = ['BLAD: ' ME.message];
             warning('Nie udało się przetworzyć %s: %s', fileName, ME.message);
@@ -60,10 +62,10 @@ function [estimates, summary] = analyze_zen_traffic_data()
     end
 
     estimates = table(ids, nSamples, duration, meanGap, gamma, mu, lambda, tau, ...
-                       accelRMSE, accelR2, boundary, status, ...
+                       trajectoryRMSE, accelRMSE, accelR2, boundary, status, ...
         'VariableNames', {'CarId','SampleCount','Duration_s','MeanGap_m', ...
-                          'Gamma','Mu','Lambda','Tau_s','AccelerationRMSE', ...
-                          'AccelerationR2','AtParameterBoundary','Status'});
+                          'Gamma','Mu','Lambda','Tau_s','TrajectoryRMSE_m', ...
+                          'AccelerationRMSE','AccelerationR2','AtParameterBoundary','Status'});
     writetable(estimates, fullfile(outDir, 'estimates.csv'));
 
     names = {'Gamma'; 'Mu'; 'Lambda'; 'Tau_s'};
@@ -113,13 +115,22 @@ function [estimates, summary] = analyze_zen_traffic_data()
 
     % Diagnostyka najlepszego dopasowania; nie zastępuje walidacji niezależnej.
     validFits = find(~cellfun(@isempty, fits));
-    validFits = validFits(isfinite(accelRMSE(validFits)));
+    validFits = validFits(isfinite(trajectoryRMSE(validFits)));
     if ~isempty(validFits)
-        [~, localBest] = min(accelRMSE(validFits));
+        [~, localBest] = min(trajectoryRMSE(validFits));
         bestId = validFits(localBest);
         f = fits{bestId};
-        fig = figure('Color', 'w', 'Position', [100 100 1000 700]);
-        tiledlayout(2, 1);
+        fig = figure('Color', 'w', 'Position', [100 100 1000 900]);
+        tiledlayout(3, 1);
+        nexttile;
+        plot(f.time, f.followerPosition, '.', 'DisplayName', 'pozycja zmierzona');
+        hold on;
+        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r-', ...
+             'DisplayName', 'trajektoria modelu');
+        grid on;
+        ylabel('x_F [m]');
+        title(sprintf('car_%02d: trajRMSE = %.3f m', bestId, f.trajectoryRMSE));
+        legend('Location', 'best');
         nexttile;
         plot(f.observedAccelerationTime, f.observedAcceleration, 'k-', ...
              'DisplayName', 'przyspieszenie z pozycji');
@@ -128,7 +139,7 @@ function [estimates, summary] = analyze_zen_traffic_data()
              'DisplayName', 'przyspieszenie modelu');
         grid on;
         ylabel('a_F [m/s^2]');
-        title(sprintf('car_%02d: dopasowanie, R^2 = %.3f', bestId, f.accelerationR2));
+        title(sprintf('diagnostyka przyspieszenia, R^2 = %.3f', f.accelerationR2));
         legend('Location', 'best');
         nexttile;
         scatter(f.observedAcceleration, f.predictedAcceleration, 12, 'filled');

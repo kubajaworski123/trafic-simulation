@@ -1,9 +1,9 @@
 function fit = estimate_following_parameters(t, xF, xL, options)
 % ESTIMATE_FOLLOWING_PARAMETERS Estymuje gamma, mu, lambda i tau z xF(t), xL(t).
-% Estymacja minimalizuje odporny błąd przyspieszenia:
+% Parametry są estymowane przez dopasowanie symulowanej trajektorii:
 %   aF(t) = gamma*vF(t)^mu*(vL(t-tau)-vF(t-tau))/(xL(t-tau)-xF(t-tau))^lambda.
-% Pochodne są wyznaczane z wygładzonych położeń. Optymalizacja używa
-% fminsearch, dlatego funkcja nie wymaga Optimization Toolbox.
+% Model DDE jest całkowany metodą Heuna ze stałym krokiem przez heune_dde.
+% Optymalizacja używa fminsearch, dlatego funkcja nie wymaga Optimization Toolbox.
 %
 % Wejście: t, xF, xL - wektory pomiarów; options (opcjonalnie) - pola:
 %   SmoothWindow - nieparzyste okno wygładzania, domyślnie 11 próbek
@@ -67,6 +67,35 @@ function fit = estimate_following_parameters(t, xF, xL, options)
         error('Długość pomiaru jest zbyt mała dla zadanego zakresu opóźnienia.');
     end
 
+    duration = t(end) - t(1);
+    fineSteps = ceil(duration / (dt / 5));
+    h = duration / fineSteps;
+    tFine = t(1) + (0:fineSteps)' * h;
+    if h > tauMin
+        error('Krok całkowania musi być nie większy od minimalnego opóźnienia.');
+    end
+    xLFine = interp1(t, xLs, tFine, 'linear');
+    vLFine = interp1(t, vL, tFine, 'linear');
+    xFFine = interp1(t, xFs, tFine, 'linear');
+    vFFine = interp1(t, vF, tFine, 'linear');
+    historyCount = ceil(tauMax / h) + 1;
+    if historyCount >= numel(tFine)
+        error('Pomiar jest zbyt krótki dla historii początkowej.');
+    end
+    historyGap = xLFine(1:historyCount) - xFFine(1:historyCount);
+    if any(~isfinite(historyGap)) || any(historyGap <= 0)
+        error('Historia początkowa zawiera niepoprawny odstęp follower–leader.');
+    end
+    fitValid = t > tFine(historyCount) & ...
+               t <= t(end) - ((window - 1) / 2) * dt;
+    fitTime = t(fitValid);
+    fitPosition = xF(fitValid);
+    if numel(fitTime) < 20
+        error('Po odrzuceniu historii początkowej pozostało zbyt mało próbek.');
+    end
+    positionNoise = xF - xFs;
+    scaleX = max(0.01, 1.4826 * median(abs(positionNoise - median(positionNoise))));
+
     edge = (window - 1) / 2;
     valid = t >= t(1) + tauMax + edge * dt & ...
             t <= t(end) - edge * dt;
@@ -76,8 +105,6 @@ function fit = estimate_following_parameters(t, xF, xL, options)
     if numel(tv) < 20
         error('Po odrzuceniu brzegów pozostało zbyt mało próbek.');
     end
-    scaleA = max(median(abs(av - median(av))), 0.03);
-
     % Transformacja wymusza fizycznie dopuszczalne zakresy parametrów.
     gammaMin = 1e-4;
     gammaMax = 1e4;
@@ -97,8 +124,9 @@ function fit = estimate_following_parameters(t, xF, xL, options)
                           (log(gammaMax) - log(p0(1))))); ...
               inv_fraction(p0(2)/3); inv_fraction(p0(3)/3); ...
               inv_fraction((p0(4)-tauMin)/(tauMax-tauMin))];
-        objective = @(z) acceleration_loss(z, tv, av, vfNow, t, vF, vL, xFs, xLs, ...
-                                           scaleA, tauMin, tauMax);
+        objective = @(z) trajectory_loss(z, fitTime, fitPosition, tFine, ...
+                                         xLFine, vLFine, xFFine, vFFine, ...
+                                         historyCount, h, scaleX, tauMin, tauMax);
         [z, loss] = fminsearch(objective, z0, opt);
         if isfinite(loss) && loss < bestLoss
             bestLoss = loss;
@@ -109,6 +137,16 @@ function fit = estimate_following_parameters(t, xF, xL, options)
     if any(~isfinite(bestP))
         error('Optymalizacja nie znalazła poprawnego zestawu parametrów.');
     end
+    [xSim, vSim] = heune_dde(h, xLFine, vLFine, ...
+                             xFFine(1:historyCount), vFFine(1:historyCount), ...
+                             bestP(1), bestP(2), bestP(3), bestP(4), 0.1);
+    if ~isreal(xSim) || any(~isfinite(xSim(historyCount:end)))
+        error('Najlepszy zestaw parametrów nie daje poprawnej symulacji trajektorii.');
+    end
+    simulatedAtFit = interp1(tFine, xSim, fitTime, 'linear');
+    trajectoryResidual = fitPosition - simulatedAtFit;
+    trajectoryRMSE = sqrt(mean(trajectoryResidual.^2));
+
     tau = bestP(4);
     vFdelay = interp1(t, vF, tv - tau, 'linear');
     vLdelay = interp1(t, vL, tv - tau, 'linear');
@@ -144,26 +182,29 @@ function fit = estimate_following_parameters(t, xF, xL, options)
     fit.sampleInterval = dt;
     fit.smoothingWindow = window;
     fit.tauBounds = [tauMin tauMax];
+    fit.trajectoryRMSE = trajectoryRMSE;
+    fit.trajectoryTime = tFine;
+    fit.simulatedFollowerPosition = xSim;
+    fit.simulatedFollowerVelocity = vSim;
+    fit.trajectoryFitTime = fitTime;
+    fit.trajectoryFitPosition = fitPosition;
     fit.atParameterBoundary = bestP(2) < 0.02 || bestP(2) > 2.98 || ...
                               bestP(3) < 0.02 || bestP(3) > 2.98 || ...
                               bestP(4) < tauMin + 0.02*(tauMax-tauMin) || ...
                               bestP(4) > tauMax - 0.02*(tauMax-tauMin);
 end
 
-function loss = acceleration_loss(z, tv, av, vfNow, t, vF, vL, xF, xL, scaleA, tauMin, tauMax)
+function loss = trajectory_loss(z, fitTime, fitPosition, tFine, xL, vL, ...
+                                xF, vF, historyCount, h, scaleX, tauMin, tauMax)
     p = decode_parameters(z, tauMin, tauMax, 1e-4, 1e4);
-    tau = p(4);
-    vFd = interp1(t, vF, tv - tau, 'linear');
-    vLd = interp1(t, vL, tv - tau, 'linear');
-    xFd = interp1(t, xF, tv - tau, 'linear');
-    xLd = interp1(t, xL, tv - tau, 'linear');
-    gap = xLd - xFd;
-    if any(~isfinite(gap)) || any(gap <= 0) || any(~isfinite(vFd)) || any(~isfinite(vLd))
+    [xSim, ~] = heune_dde(h, xL, vL, xF(1:historyCount), vF(1:historyCount), ...
+                          p(1), p(2), p(3), p(4), 0.1);
+    if ~isreal(xSim) || any(~isfinite(xSim(historyCount:end)))
         loss = realmax('double') / 1e100;
         return;
     end
-    model = p(1) .* max(vfNow, 0.1).^p(2) .* (vLd-vFd) ./ max(gap,0.1).^p(3);
-    r = (av - model) ./ scaleA;
+    simulated = interp1(tFine, xSim, fitTime, 'linear');
+    r = (fitPosition - simulated) ./ scaleX;
     if any(~isfinite(r)) || max(abs(r)) > 1e8
         loss = realmax('double') / 1e100;
         return;

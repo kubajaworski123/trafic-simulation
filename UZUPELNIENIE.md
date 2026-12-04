@@ -20,15 +20,17 @@ Można też uruchomić osobno `run_synthetic_estimation_test` albo `analyze_zen_
 Wyniki zostaną zapisane do `wyniki/estymacja/`:
 
 - `synthetic_test.csv` i `synthetic_fit.png` — odzyskiwanie znanych parametrów dla dwóch poziomów szumu;
-- `estimates.csv` — estymaty dla każdej pary follower–leader;
+- `estimates.csv` — estymaty dla każdej pary follower–leader, w tym RMSE trajektorii i diagnostyka przyspieszenia;
 - `summary.csv` — średnia, mediana, odchylenie standardowe i IQR estymat;
 - `parameter_distributions.png` — rozkłady estymowanych parametrów;
-- `best_real_fit.png` — diagnostyka przyspieszenia dla najlepszego dopasowania w zbiorze.
+- `best_real_fit.png` — porównanie trajektorii i diagnostyka przyspieszenia dla dopasowania o najmniejszym RMSE trajektorii.
 
 ## Metoda i interpretacja
 
-Przyspieszenie jest obliczane z wygładzonych położeń (filtr Savitzky’ego–Golaya), a parametry są dobierane przez minimalizację odpornej funkcji straty Hubera. Opóźnione sygnały są interpolowane liniowo. Ograniczenia optymalizacji to `0 <= mu, lambda <= 3`, `0.0001 <= gamma <= 10000` i `0.05 s <= tau <= min(2.5 s, 35% długości pomiaru)`. Dla każdej pary wykorzystywane są różne punkty startowe optymalizacji.
+Równanie modelu jest równaniem różniczkowym z opóźnieniem. Estymator rozwiązuje je numerycznie istniejącą funkcją `heune_dde.m`, metodą Heuna ze stałym krokiem równym około 1/5 kroku próbkowania danych. Lider i historia naśladowcy są interpolowane liniowo na tę siatkę. Historia początkowa naśladowcy pochodzi z wygładzonych pomiarów pozycji i prędkości i obejmuje maksymalne dopuszczalne opóźnienie. Parametry dobierane są przez `fminsearch` do minimalizacji odpornej funkcji straty Hubera dla różnicy między symulowanym a zmierzonym położeniem naśladowcy; w funkcji celu pomijany jest okres użyty jako historia początkowa.
 
-Estymator minimalizuje błąd **przyspieszenia**, nie błąd położenia całej trajektorii. Wartości `AccelerationR2` i `AccelerationRMSE` opisują więc dopasowanie równania do przyspieszenia wyliczonego z wygładzonych danych. R² może być ujemne, jeśli model wypada gorzej niż stała średnia przyspieszenia. Flaga `AtParameterBoundary` ostrzega, że wynik leży blisko granicy przyjętego zakresu; taki wynik należy traktować jako słabo identyfikowalny, a nie jako wiarygodny typowy parametr.
+Ograniczenia optymalizacji to `0 <= mu, lambda <= 3`, `0.0001 <= gamma <= 10000` i `max(0.05 s, 0.5 kroku próbkowania) <= tau <= min(2.5 s, 35% długości pomiaru)`. Dla każdej pary wykorzystywane są różne punkty startowe optymalizacji. `TrajectoryRMSE_m` opisuje błąd symulowanej pozycji po okresie rozruchowym. Test syntetyczny bada odzyskiwanie parametrów bez szumu i przy szumie pozycji `0.02 m`; zgłasza błąd, gdy średni względny błąd parametrów przekroczy 10% lub RMSE trajektorii przekroczy `0.1 m`.
 
-Pochodne z pomiarów położenia są wrażliwe na szum i wygładzanie. Dlatego wyniki z rzeczywistych CSV należy interpretować łącznie z błędem dopasowania, flagą granicy oraz wykresem diagnostycznym. W szczególności małe R² lub wiele estymat granicznych oznaczają, że tych danych nie da się wiarygodnie opisać jednym zestawem parametrów albo potrzebna jest inna procedura filtracji/estymacji. Test syntetyczny weryfikuje odzyskiwanie parametrów w warunkach kontrolowanych, ale nie stanowi walidacji modelu dla rzeczywistego ruchu.
+Przyspieszenie jest nadal obliczane z wygładzonych położeń (filtr Savitzky’ego–Golaya), ale służy wyłącznie do diagnostyki: `AccelerationR2` i `AccelerationRMSE` opisują zgodność prawej strony równania z przyspieszeniem wyliczonym z pomiarów, a nie funkcję celu estymatora. `AccelerationR2` może być ujemne, jeśli model wypada gorzej niż stała średnia przyspieszenia. Flaga `AtParameterBoundary` ostrzega, że wynik leży blisko granicy przyjętego zakresu; taki wynik należy traktować jako słabo identyfikowalny, a nie jako wiarygodny typowy parametr.
+
+Pomiary pozycji mogą zawierać szum, dlatego wyniki z rzeczywistych CSV należy interpretować łącznie z błędem dopasowania trajektorii i przyspieszenia, flagą granicy oraz wykresem diagnostycznym. Małe R² lub wiele estymat granicznych oznaczają, że tych danych nie da się wiarygodnie opisać jednym zestawem parametrów albo potrzebna jest inna procedura filtracji/estymacji. Test syntetyczny weryfikuje odzyskiwanie parametrów w warunkach kontrolowanych, ale nie stanowi walidacji modelu dla rzeczywistego ruchu.

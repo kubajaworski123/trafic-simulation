@@ -11,12 +11,12 @@ function results = run_synthetic_estimation_test()
     rng(42, 'twister');
     h = 0.01;
     tFine = (0:h:55)';
-    v0 = 15;
-    dv = [4 3.5 4.5];
-    starts = [7 23 39];
+    v0 = 20;
+    dv = [12 14 12];
+    starts = [5 20 36];
     vLeader = v0 * ones(size(tFine));
     for j = 1:numel(dv)
-        [~, vPulse] = leader_profile(tFine, v0, dv(j), 2.5, 1.5, starts(j), 1.5, 0);
+        [~, vPulse] = leader_profile(tFine, v0, dv(j), 4, 2, starts(j), 2, 0);
         vLeader = vLeader + (vPulse - v0);
     end
     xLeader = cumtrapz(tFine, vLeader);
@@ -37,7 +37,7 @@ function results = run_synthetic_estimation_test()
     xFExact = xFollower(idx);
     xLExact = xLeader(idx);
     noiseLevels = [0, 0.02];
-    rows = zeros(numel(noiseLevels), 12);
+    rows = zeros(numel(noiseLevels), 13);
     fits = cell(numel(noiseLevels), 1);
 
     for j = 1:numel(noiseLevels)
@@ -49,22 +49,37 @@ function results = run_synthetic_estimation_test()
         estimate = [f.gamma, f.mu, f.lambda, f.tau];
         absError = abs(estimate - truth);
         relErrorPct = 100 * absError ./ max(abs(truth), 1e-8);
-        rows(j, :) = [sigma, truth, estimate, f.accelerationRMSE, f.accelerationR2, ...
-                      mean(relErrorPct)];
+        rows(j, :) = [sigma, truth, estimate, f.trajectoryRMSE, ...
+                      f.accelerationRMSE, f.accelerationR2, mean(relErrorPct)];
+    end
+
+    if any(rows(:, 10) > 0.1) || any(rows(:, 13) > 10)
+        error('Estymator nie odzyskał parametrów z wymaganą dokładnością na danych syntetycznych.');
     end
 
     results = array2table(rows, 'VariableNames', ...
         {'NoiseStd_m','TrueGamma','TrueMu','TrueLambda','TrueTau_s', ...
-         'EstGamma','EstMu','EstLambda','EstTau_s','AccelerationRMSE','AccelerationR2', ...
-         'MeanRelativeParameterError_pct'});
+         'EstGamma','EstMu','EstLambda','EstTau_s','TrajectoryRMSE_m', ...
+         'AccelerationRMSE','AccelerationR2','MeanRelativeParameterError_pct'});
     writetable(results, fullfile(outDir, 'synthetic_test.csv'));
     disp('Test estymacji na danych syntetycznych:');
     disp(results);
 
     fig = figure('Color', 'w', 'Position', [100 100 1000 700]);
-    tiledlayout(numel(noiseLevels), 1);
+    tiledlayout(numel(noiseLevels), 2);
     for j = 1:numel(noiseLevels)
         f = fits{j};
+        nexttile;
+        plot(f.time, f.followerPosition, '.', 'DisplayName', 'pozycja zmierzona');
+        hold on;
+        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r-', ...
+             'DisplayName', 'trajektoria modelu');
+        grid on;
+        ylabel('x_F [m]');
+        title(sprintf('szum pozycji \\sigma = %.2f m, RMSE = %.3f m', ...
+                      noiseLevels(j), f.trajectoryRMSE));
+        legend('Location', 'best');
+
         nexttile;
         plot(f.observedAccelerationTime, f.observedAcceleration, 'k-', ...
              'DisplayName', 'przyspieszenie z pomiaru');
