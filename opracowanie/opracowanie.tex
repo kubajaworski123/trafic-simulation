@@ -1,0 +1,745 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{pdflscape}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2.3cm}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!50!black,
+    urlcolor=blue!50!black,
+    pdftitle={Modelowanie ruchu drogowego - opracowanie projektu},
+    pdfauthor={Zespół 4}
+}
+\setlist[itemize]{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{1.2em}
+\setlength{\emergencystretch}{3em}
+\graphicspath{{rysunki/}}
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    columns=fullflexible,
+    keepspaces=true,
+    numbers=left,
+    numberstyle=\tiny,
+    numbersep=6pt,
+    literate=
+      {ą}{{\k{a}}}1 {ć}{{\'c}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1
+      {ń}{{\'n}}1 {ó}{{\'o}}1 {ś}{{\'s}}1 {ź}{{\'z}}1 {ż}{{\.z}}1
+      {Ą}{{\k{A}}}1 {Ć}{{\'C}}1 {Ę}{{\k{E}}}1 {Ł}{{\L{}}}1
+      {Ń}{{\'N}}1 {Ó}{{\'O}}1 {Ś}{{\'S}}1 {Ź}{{\'Z}}1 {Ż}{{\.Z}}1
+      {–}{{--}}1 {—}{{---}}1 {₃}{{$_3$}}1
+}
+
+\begin{document}
+\pagenumbering{roman}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+\large Politechnika Warszawska\\
+Wydział Matematyki i Nauk Informacyjnych\\[0.5em]
+Przedmiot: Modelowanie matematyczne\\
+Zespół 4
+
+\vfill
+
+{\Huge\bfseries Modelowanie ruchu drogowego\par}
+\vspace{0.6em}
+{\Large Opracowanie zadania projektowego nr 1\par}
+
+\vfill
+
+\begin{tabular}{rl}
+Autorzy: & Alex Siurnicki, Bartek Dźwigała, Kuba Jaworski \\
+Prowadzący: & dr inż. Paweł Mazurek \\
+\end{tabular}
+
+\vfill
+
+Semestr zimowy 2026/27\\
+Warszawa, 4 grudnia 2026 r.
+\end{center}
+\end{titlepage}
+\begin{abstract}
+Przedmiotem opracowania jest model jazdy za liderem z opóźnieniem reakcji
+kierowcy. Najpierw przedstawiono równanie i jego numeryczną realizację metodą
+Heuna, a następnie zbadano wpływ krótkiego hamowania pojazdu prowadzącego na
+osiem pojazdów jadących za nim. Drugą część stanowi estymacja parametrów
+modelu z par pomiarowych pozycji follower--leader. Program
+sprawdzono na danych syntetycznych, a potem zastosowano do 33 plików
+pomiarowych. Eksperyment syntetyczny odtwarza trajektorie bardzo dokładnie,
+lecz wyniki dla danych rzeczywistych wskazują na słabą identyfikowalność
+parametrów: wiele estymat trafia w ograniczenia optymalizacji, a diagnostyka
+przyspieszenia jest słaba. Wnioski dotyczą więc badanego modelu i procedury
+estymacji, nie zaś uniwersalnych charakterystyk kierowców.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+\section*{Lista symboli matematycznych}
+\addcontentsline{toc}{section}{Lista symboli matematycznych}
+\begin{longtable}{p{0.25\textwidth}p{0.68\textwidth}}
+\(t\) & czas; \\
+\(F,L\) & oznaczenia pojazdu jadącego za poprzednikiem i pojazdu prowadzącego; \\
+\(x_F(t),x_L(t)\) & położenia pojazdu \(F\) i \(L\); \\
+\(v_F(t),v_L(t)\) & prędkości pojazdu \(F\) i \(L\); \\
+\(a_F(t)\) & przyspieszenie pojazdu \(F\); \\
+\(\gamma,\mu,\lambda,\tau\) & parametry modelu: czułość reakcji, wykładnik prędkości, wykładnik odstępu i opóźnienie; \\
+\(h\) & krok całkowania; \\
+\(t_n,n\) & chwila \(n\)-tego kroku oraz indeks kroku; \\
+\(A_n,A_{n+1}^{*}\) & przyspieszenia używane odpowiednio w kroku i w predyktorze metody Heuna; \\
+\(x_n,v_n,v_{n+1}^{*}\) & położenie, prędkość i prędkość przewidywana followera w schemacie numerycznym; \\
+\(v_0,d_0\) & prędkość początkowa kolumny i początkowy odstęp między autami; \\
+\(\Delta v\) & obniżenie prędkości lidera podczas hamowania; \\
+\(T_{\mathrm{sym}}\) & czas trwania symulacji kolumny; \\
+\(\Delta t,T_{\mathrm{obs}}\) & okres próbkowania i długość obserwacji danych; \\
+\(\tau_{\min},\tau_{\max}\) & dolna i górna granica optymalizacji opóźnienia; \\
+\(\sigma_x\) & odchylenie standardowe szumu dodanego do syntetycznych położeń; \\
+\(N\) & liczba analizowanych par pomiarowych; \\
+\(\widehat{\gamma},\widehat{\mu},\widehat{\lambda},\widehat{\tau}\) & estymaty parametrów modelu; \\
+\(\mathrm{RMSE}_{x},\mathrm{RMSE}_{a}\) & pierwiastek błędu średniokwadratowego odpowiednio położenia i przyspieszenia; \\
+\(R^2_a\) & diagnostyczny współczynnik determinacji dla przyspieszenia. \\
+\end{longtable}
+
+\section*{Lista akronimów}
+\addcontentsline{toc}{section}{Lista akronimów}
+\begin{tabular}{p{0.12\textwidth}p{0.78\textwidth}}
+DDE & równanie różniczkowe z opóźnieniem (ang. delay differential equation); \\
+IQR & rozstęp międzykwartylowy (ang. interquartile range); \\
+NaN & brak liczbowej wartości (ang. not a number); \\
+RMSE & pierwiastek błędu średniokwadratowego (ang. root mean square error); \\
+CSV & tekstowy format danych rozdzielanych separatorami (ang. comma-separated values); \\
+ID & identyfikator (ang. identifier); \\
+MATLAB & środowisko programistyczne i obliczeniowe użyte w projekcie. \\
+\end{tabular}
+\clearpage
+\pagenumbering{arabic}
+
+\section{Wprowadzenie}
+\subsection{Cel i zakres}
+
+Zadanie projektowe obejmuje trzy zagadnienia:
+\begin{enumerate}
+    \item zbadanie, jak krótkotrwałe hamowanie lidera i jego powrót do
+          prędkości początkowej wpływają na trajektorie kolejnych pojazdów;
+    \item analizę wpływu parametrów \(\gamma,\mu,\lambda,\tau\) na tę reakcję;
+    \item przygotowanie estymatora tych parametrów na podstawie zmierzonych
+          położeń followera i lidera oraz sprawdzenie jego działania na danych
+          syntetycznych i rzeczywistych.
+\end{enumerate}
+
+W opracowaniu wykorzystano kod MATLAB znajdujący się w projekcie, pomiary
+\path{Dane/car_01.csv}--\path{Dane/car_33.csv} oraz wyniki programu
+uruchamianego poleceniem \texttt{run\_all\_estimation}. Dane zawierają
+położenia par pojazdów z próbkowaniem co \(0{,}1\) s. Poniższe wyniki
+odtworzono w MATLAB R2026b. Model i zakres zadania określa instrukcja
+projektowa \cite{task}, która wskazuje zbiór Zen Traffic Data jako
+pierwotne źródło pomiarów \cite{zen}. Obliczenia wykonano kodem projektu
+\cite{project}.
+
+\subsection{Zastosowane metody}
+
+Ruch followera symulowano jawną metodą Heuna ze stałym krokiem, a wartości
+opóźnione wyznaczano przez interpolację liniową. Lider poruszał się zgodnie
+z odcinkowym profilem prędkości: jazda jednostajna, hamowanie, utrzymanie
+obniżonej prędkości i powrót do prędkości początkowej. Parametry modelu
+estymowano z trajektorii pozycji po wygładzeniu danych filtrem
+Savitzky'ego--Golaya; funkcję celu stanowiła odporna strata Hubera, a jej
+minimum szukano algorytmem \texttt{fminsearch}. Obliczenia wykonano
+zaimplementowanymi w projekcie skryptami i funkcjami MATLAB [3].
+Szczegóły ustawień eksperymentów i estymacji podano w rozdziale
+\ref{sec:methodology}.
+
+\subsection{Model matematyczny}
+
+\subsection{Równanie jazdy za liderem}
+
+Niech \(F\) oznacza pojazd jadący za pojazdem \(L\). Przyspieszenie pojazdu
+\(F\) opisuje zależność
+\begin{equation}
+    a_F(t) =
+    \gamma\,v_F(t)^\mu
+    \frac{v_L(t-\tau)-v_F(t-\tau)}
+    {\left|x_L(t-\tau)-x_F(t-\tau)\right|^\lambda}.
+    \label{eq:following}
+\end{equation}
+Położenie, prędkość i przyspieszenie spełniają
+\begin{equation}
+    v_F(t)=\frac{d x_F(t)}{dt},
+    \qquad
+    v_L(t)=\frac{d x_L(t)}{dt},
+    \qquad
+    a_F(t)=\frac{d v_F(t)}{dt}.
+\end{equation}
+W równaniu \eqref{eq:following} występują wielkości lidera i followera
+z chwili \(t-\tau\), zatem przyspieszenie w chwili \(t\) zależy od stanu
+z przeszłości. Jest to równanie różniczkowe z opóźnieniem (DDE), a do jego
+rozwiązania konieczne jest podanie historii rozwiązania na przedziale
+poprzedzającym początek obliczeń, nie tylko pojedynczego warunku
+początkowego. Model został podany w instrukcji projektowej \cite{task}.
+
+\begin{table}[H]
+\centering
+\caption{Znaczenie parametrów modelu.}
+\label{tab:model-parameters}
+\begin{tabular}{cl}
+\toprule
+Symbol & Znaczenie \\
+\midrule
+\(\gamma>0\) & czułość reakcji kierowcy followera; \\
+\(\mu>0\) & wykładnik wpływu bieżącej prędkości followera; \\
+\(\lambda>0\) & wykładnik wpływu odstępu między pojazdami; \\
+\(\tau>0\) & czas reakcji kierowcy, czyli opóźnienie. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Znaczenie czterech parametrów modelu zestawiono w tabeli
+\ref{tab:model-parameters}. W typowym scenariuszu \(x_L(t)>x_F(t)\), więc
+odstęp jest dodatni.
+Wartość bezwzględna w mianowniku jest zachowana zgodnie z treścią zadania.
+Jeżeli \(\gamma\) ma zapewniać zgodność wymiarową, jego jednostka zależy od
+wykładników: \([\gamma]=\mathrm{m}^{\lambda-\mu}\mathrm{s}^{\mu-1}\).
+W praktycznej implementacji stosuje się też zabezpieczenia numeryczne
+i warunek zatrzymania symulacji po zbliżeniu pojazdów do ustalonego progu.
+
+\subsection{Interpretacja prawej strony}
+
+Znak przyspieszenia wyznacza różnica opóźnionych prędkości
+\(v_L(t-\tau)-v_F(t-\tau)\). Gdy w chwili opóźnionej lider poruszał się
+szybciej, model przyspiesza followera; gdy poruszał się wolniej, follower
+hamuje. Współczynnik \(v_F(t)^\mu\) skaluje siłę reakcji bieżącą prędkością,
+a potęga odstępu osłabia reakcję przy większej odległości. Wpływ każdego
+parametru jest sprzężony z pozostałymi, dlatego poniższe doświadczenia
+zmieniają po jednym parametrze przy niezmienionych wartościach reszty.
+
+\section{Metodyka eksperymentów}
+\label{sec:methodology}
+
+\subsection{Metoda numeryczna i implementacja}
+
+\subsubsection{Metoda Heuna dla równania z opóźnieniem}
+
+W projekcie wykorzystano jawny predyktor--korektor Heuna ze stałym krokiem
+\(h\), zaimplementowany w \texttt{heune\_dde.m}. Dla uproszczenia oznaczmy
+przez \(A_n\) prawą stronę równania \eqref{eq:following} obliczoną w chwili
+\(t_n\), a przez \(A_{n+1}^{*}\) jej wartość w końcu kroku, wyznaczoną
+z prędkością predykowaną. Schemat ma postać
+\begin{align}
+    A_n &=
+    \gamma v_n^\mu
+    \frac{v_L(t_n-\tau)-v_F(t_n-\tau)}
+    {|x_L(t_n-\tau)-x_F(t_n-\tau)|^\lambda},\\
+    v_{n+1}^{*} &= v_n+h A_n,\\
+    A_{n+1}^{*} &=
+    \gamma (v_{n+1}^{*})^\mu
+    \frac{v_L(t_{n+1}-\tau)-v_F(t_{n+1}-\tau)}
+    {|x_L(t_{n+1}-\tau)-x_F(t_{n+1}-\tau)|^\lambda},\\
+    x_{n+1} &= x_n+\frac{h}{2}(v_n+v_{n+1}^{*}),\\
+    v_{n+1} &= v_n+\frac{h}{2}(A_n+A_{n+1}^{*}).
+\end{align}
+Ponieważ opóźnienie jest nie mniejsze niż krok całkowania, potrzebne
+wartości opóźnione leżą w już wyznaczonej historii. Gdy \(\tau/h\) nie jest
+całkowite, program interpoluje liniowo między sąsiednimi próbkami. Wymaga to
+odpowiednio długiej historii i regularnej siatki czasu. W symulacji kolumny
+historia każdego auta jest zakładana jako ruch ze stałą prędkością poprzednika
+i stałym odstępem \(d_0\); lider wykonuje manewr dopiero po zakończeniu tego
+odcinka historii.
+
+W implementacji przyspieszenie zawiera zabezpieczenie
+\(\max(v_F,0)^\mu\). Symulacja kolumny wyznacza pojazdy po kolei: każdy
+follower reaguje na bezpośrednio poprzedzający pojazd. Gdy odstęp spadnie do
+progu \(2\) m lub poniżej, dalszy ruch tego pojazdu oznaczany jest jako
+nieokreślony (\texttt{NaN}); metryki dalszych aut nie są wówczas
+interpretowane.
+
+\subsubsection{Profil lidera i ustawienia doświadczeń}
+
+Lider przed manewrem jedzie ze stałą prędkością \(v_0\), następnie hamuje
+stałym opóźnieniem do \(v_0-\Delta v\), utrzymuje tę prędkość przez zadany
+czas i przyspiesza z powrotem do \(v_0\). Położenie jest całką z prędkości.
+Podstawowe doświadczenie wykorzystuje:
+\begin{itemize}
+    \item krok całkowania \(h=0{,}01\) s i czas symulacji
+          \(T_{\mathrm{sym}}=80\) s;
+    \item osiem pojazdów za liderem, \(v_0=15\) m/s i początkowy odstęp
+          \(d_0=25\) m;
+    \item hamowanie rozpoczynające się w \(t=5\) s, \(\Delta v=6\) m/s,
+          opóźnienie \(3\) m/s\(^2\), postój przy obniżonej prędkości przez
+          \(2\) s oraz powrót z przyspieszeniem \(1{,}5\) m/s\(^2\);
+    \item parametry bazowe \(\gamma=\mu=\lambda=1\), \(\tau=1\) s.
+\end{itemize}
+Badano również kilka poziomów siły hamowania oraz pojedyncze zmiany
+parametrów modelu:
+\begin{align}
+    \Delta v &\in \{3,6,9,12,15\}\ \mathrm{m/s}, &
+    \gamma &\in \{0{,}25,0{,}50,1{,}00,1{,}50,2{,}00\},\\
+    \mu &\in \{0{,}00,0{,}50,1{,}00,1{,}50\}, &
+    \lambda &\in \{0{,}50,1{,}00,1{,}50,2{,}00\},\\
+    \tau &\in \{0{,}40,0{,}70,1{,}00,1{,}30,1{,}60\}\ \mathrm{s}. &&
+\end{align}
+
+\subsection{Metodyka estymacji parametrów}
+
+Estymator \texttt{estimate\_following\_parameters.m} przyjmuje czas oraz
+zmierzone położenia \(x_F(t)\) i \(x_L(t)\). Dane są oczyszczane z wartości
+niefinitywnych, porządkowane względem czasu i sprowadzane do regularnej
+siatki, jeżeli odstępy próbkowania nie są równe. Do wygładzenia pozycji
+wykorzystywany jest filtr Savitzky'ego--Golaya. Prędkości i przyspieszenie
+oblicza się numerycznie z wygładzonych położeń.
+
+Parametry dopasowywane są przez minimalizację odpornej funkcji straty
+Hubera dla reszt trajektorii followera. Każda próba optymalizacji całkuje
+równanie DDE funkcją \texttt{heune\_dde.m}; odcinek wykorzystany jako
+historia początkowa nie wchodzi do porównania trajektorii. Używane są
+trzy punkty startowe i algorytm \texttt{fminsearch}; szczegóły procedury
+odzwierciedlają kod projektu [3].
+
+\begin{table}[H]
+\centering
+\caption{Zakresy i ustawienia zastosowane przez estymator.}
+\label{tab:estimator-settings}
+\begin{tabular}{p{0.14\textwidth}p{0.47\textwidth}p{0.27\textwidth}}
+\toprule
+Wielkość & Zakres lub wartość & Uwagi \\
+\midrule
+\(\gamma\) & \(10^{-4}\) do \(10^4\) & limit algorytmu; \\
+\(\mu,\lambda\) & \(0\) do \(3\) & przedział domknięty w implementacji; \\
+\(\tau_{\min}\) & \(\max(0{,}05\,\mathrm{s},0{,}5\Delta t)\) &
+dolna granica; \\
+\(\tau_{\max}\) & \(\min(2{,}5\,\mathrm{s},0{,}35T_{\mathrm{obs}})\) &
+górna granica; \\
+wygładzanie & 11 próbek & okno filtra, nieparzyste; \\
+krok symulacji & około \(\Delta t/5\) & stały krok na siatce całkowania. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tabela \ref{tab:estimator-settings} zbiera zakresy ograniczeń i ustawienia
+zastosowane w obliczeniach. Warunek dodatniości \(\mu,\lambda\) z modelu
+teoretycznego w kodzie zastąpiono ograniczeniem
+\(0\leq\mu,\lambda\leq3\). Estymaty bliskie zeru są więc dopuszczane przez
+implementację. Flaga \texttt{AtParameterBoundary} sygnalizuje estymaty
+bliskie granicom dla \(\mu,\lambda,\tau\); nie obejmuje ona parametru
+\(\gamma\) [3].
+
+\subsection{Odtworzenie obliczeń}
+
+W katalogu głównym projektu należy uruchomić MATLAB i wykonać:
+\begin{lstlisting}
+run_all_estimation
+\end{lstlisting}
+Program najpierw wykonuje test syntetyczny, a następnie estymuje parametry
+dla plików \path{Dane/car_01.csv}--\path{Dane/car_33.csv}. Tabele
+i wykresy diagnostyczne zapisuje w \path{wyniki/estymacja/}. Do symulacji
+hamowania służy skrypt \path{experiment_braking.m}; korzysta on z funkcji
+\path{leader_profile.m}, \path{simulate_column.m}, \path{heune_dde.m}
+i \path{column_metrics.m} [3].
+
+\section{Wyniki eksperymentów}
+\label{sec:results}
+\subsection{Wpływ hamowania lidera na kolumnę}
+
+\subsubsection{Przebieg bazowy}
+
+Na rysunku \ref{fig:baseline} widać, że zaburzenie prędkości przemieszcza
+się kolejno przez kolumnę. Reakcja kolejnych aut jest coraz późniejsza,
+a minima prędkości są przesunięte w czasie względem hamowania lidera.
+Po manewrze prędkości powracają w okolice \(v_0\), ale pojazdy pozostają
+przesunięte względem trajektorii niezakłóconej. Oznacza to, że powrót do
+prędkości początkowej nie odwraca utraconego wcześniej dystansu.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.93\textwidth]{bazowy.png}
+\caption{Położenia, odchylenia \(x-v_0t\) i prędkości w doświadczeniu bazowym.}
+\label{fig:baseline}
+\end{figure}
+
+\subsubsection{Siła hamowania}
+
+Rysunek \ref{fig:brake-metrics} przedstawia spadek prędkości i minimalny
+odstęp w funkcji numeru auta dla kilku wartości \(\Delta v\). Silniejsze
+hamowanie zwiększa spadek prędkości i zmniejsza minimalne odstępy. Dla
+największych wartości pojawiają się zderzenia według przyjętego kryterium
+2 m, przez co dalsze odcinki przebiegów są pomijane. Wynik pokazuje, że
+bezpieczny odstęp i rozchodzenie się zaburzenia zależą nie tylko od
+parametrów modelu, ale również od skali wymuszenia lidera.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth]{dv_metryki.png}
+\caption{Minimalne odstępy i spadki prędkości dla różnych wartości
+\(\Delta v\), przy parametrach bazowych.}
+\label{fig:brake-metrics}
+\end{figure}
+
+\subsubsection{Wpływ parametrów modelu}
+
+Wykresy metryk na rysunkach \ref{fig:gamma}, \ref{fig:mu},
+\ref{fig:lambda} i \ref{fig:tau} pokazują odpowiedź kolumny na zmianę
+jednego parametru. Są to doświadczenia
+warunkowe, wykonane dla ustalonego początkowego odstępu, profilu lidera
+i pozostałych parametrów bazowych.
+
+\paragraph{Czułość \(\gamma\).}
+Większe \(\gamma\) oznacza silniejszą reakcję na różnicę prędkości.
+W badanej siatce zwiększa to spadki prędkości i może prowadzić do
+oscylacji, mocnego zmniejszenia odstępu oraz zderzeń w dalszej części
+kolumny. Przy małym \(\gamma\) reakcja jest słabsza i bardziej rozciągnięta
+w czasie. Trajektorie względne dla tej serii porównano na rysunku
+\ref{fig:gamma-trajectories}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth]{param_gamma_metryki.png}
+\caption{Metryki kolumny przy zmianie \(\gamma\).}
+\label{fig:gamma}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.82\textheight,keepaspectratio]{param_gamma_trajektorie.png}
+\caption{Trajektorie względne \(x-v_0t\) dla badanych wartości \(\gamma\).}
+\label{fig:gamma-trajectories}
+\end{figure}
+
+\paragraph{Wykładnik prędkości \(\mu\).}
+Parametr \(\mu\) skaluje reakcję przez bieżącą prędkość followera. W
+zakresie doświadczenia \(\mu=0{,}5\) daje stopniową odpowiedź, natomiast
+większe wartości prowadzą do znacznie silniejszych zmian i w tej
+konfiguracji do niestabilnych przebiegów oraz zderzeń. Przypadek
+\(\mu=0\) oznacza brak tłumienia reakcji przez bieżącą prędkość i powinien
+być traktowany jako graniczny test numeryczny, nie typowa wartość
+fizyczna.
+Porównanie trajektorii dla różnych wartości \(\mu\) przedstawiono na
+rysunku \ref{fig:mu-trajectories}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth]{param_mu_metryki.png}
+\caption{Metryki kolumny przy zmianie \(\mu\).}
+\label{fig:mu}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.82\textheight,keepaspectratio]{param_mu_trajektorie.png}
+\caption{Trajektorie względne \(x-v_0t\) dla badanych wartości \(\mu\).}
+\label{fig:mu-trajectories}
+\end{figure}
+
+\paragraph{Wykładnik odstępu \(\lambda\).}
+Dla dodatniego odstępu większa \(\lambda\) silniej tłumi prawą stronę
+równania, ponieważ odstęp występuje w mianowniku podniesionym do potęgi.
+W badanej siatce zwiększenie \(\lambda\) ogranicza reakcję kolumny, a dla
+największej wartości zaburzenie jest małe. Z kolei \(\lambda=0{,}5\)
+prowadzi do mocnej reakcji i zderzeń. Wniosku tego nie należy uogólniać
+poza użyty zakres i jednostki modelu.
+Przebiegi względne dla badanych wartości \(\lambda\) pokazano na rysunku
+\ref{fig:lambda-trajectories}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth]{param_lambda_metryki.png}
+\caption{Metryki kolumny przy zmianie \(\lambda\).}
+\label{fig:lambda}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.82\textheight,keepaspectratio]{param_lambda_trajektorie.png}
+\caption{Trajektorie względne \(x-v_0t\) dla badanych wartości \(\lambda\).}
+\label{fig:lambda-trajectories}
+\end{figure}
+
+\paragraph{Opóźnienie \(\tau\).}
+Większe opóźnienie przesuwa reakcję w czasie, przez co follower dłużej
+porusza się zgodnie z wcześniejszym stanem. Dla zwiększanych \(\tau\)
+minimalne odstępy maleją, a dla najwyższych wartości w badanym zakresie
+pojawiają się zderzenia. Opóźnienie jest więc istotnym czynnikiem
+bezpieczeństwa i stabilności, a nie tylko przesunięciem wykresu.
+Trajektorie względne dla kolejnych opóźnień zestawiono na rysunku
+\ref{fig:tau-trajectories}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth]{param_tau_metryki.png}
+\caption{Metryki kolumny przy zmianie \(\tau\).}
+\label{fig:tau}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.90\textwidth,height=0.82\textheight,keepaspectratio]{param_tau_trajektorie.png}
+\caption{Trajektorie względne \(x-v_0t\) dla badanych wartości \(\tau\).}
+\label{fig:tau-trajectories}
+\end{figure}
+
+\subsection{Estymacja parametrów}
+\subsubsection{Walidacja na danych syntetycznych}
+
+Dane syntetyczne wygenerowano tym samym modelem z parametrami
+\begin{equation}
+    (\gamma,\mu,\lambda,\tau)=(0{,}6,1{,}3,0{,}8,0{,}85\text{ s}).
+\label{eq:synthetic-true-parameters}
+\end{equation}
+Pozycje obserwowano co \(0{,}1\) s, a następnie wykonano estymację bez
+szumu i z niezależnym szumem pozycji o odchyleniu standardowym \(0{,}02\) m.
+Użyto ziarna losowości 42. Podsumowanie podaje średni względny błąd czterech
+parametrów, RMSE trajektorii i diagnostykę przyspieszenia.
+Estymaty i miary diagnostyczne zestawiono w tabeli \ref{tab:synthetic}.
+
+\begin{table}[H]
+\centering
+\caption{Odzyskiwanie parametrów z danych syntetycznych.}
+\label{tab:synthetic}
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rrrrrrrrr}
+\toprule
+\shortstack{\(\sigma_x\)\\{[m]}} &
+\shortstack{\(\widehat{\gamma}\)} &
+\shortstack{\(\widehat{\mu}\)} &
+\shortstack{\(\widehat{\lambda}\)} &
+\shortstack{\(\widehat{\tau}\)\\{[s]}} &
+\shortstack{Śr. błąd\\wzgl.} &
+\shortstack{RMSE traj.\\{[m]}} &
+\shortstack{RMSE \(a\)\\{[m/s\(^2\)]}} &
+\shortstack{\(R^2_{\mathrm{a}}\)} \\
+\midrule
+0{,}00 & 0{,}520 & 1{,}268 & 0{,}726 & 0{,}851 & 6{,}29\% & 0{,}0105 & 0{,}1142 & 0{,}99917 \\
+0{,}02 & 0{,}405 & 1{,}201 & 0{,}587 & 0{,}851 & 16{,}72\% & 0{,}0284 & 0{,}1397 & 0{,}99876 \\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{table}
+
+W obu przypadkach estymata opóźnienia jest bliska wartości prawdziwej,
+a symulowana trajektoria dobrze pokrywa się z obserwacjami. Parametry
+\(\gamma,\mu,\lambda\) odchylają się bardziej, szczególnie po dodaniu
+szumu. Dla testu bez szumu średni względny błąd parametrów wynosi około
+\(6{,}3\%\), a dla szumu \(0{,}02\) m około \(16{,}7\%\). Wynik potwierdza
+działanie procedury w kontrolowanym przypadku, ale nie przesądza o jej
+zdolności do odtworzenia parametrów z rzeczywistych zachowań. Dopasowanie
+trajektorii i przyspieszenia ilustruje rysunek \ref{fig:synthetic}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.95\textwidth]{synthetic_fit.png}
+\caption{Dopasowanie trajektorii i przyspieszeń w teście syntetycznym.}
+\label{fig:synthetic}
+\end{figure}
+
+\subsubsection{Wyniki dla danych rzeczywistych}
+
+Każdy z 33 plików potraktowano jako osobną parę follower--leader.
+Liczebności pomiarów wynoszą od 203 do 600 próbek, czas obserwacji od
+20{,}2 do 59{,}9 s, a średni odstęp w parach od 11{,}64 do 42{,}88 m.
+Charakterystyki parametrów oszacowanych dla 33 par zestawiono w tabeli
+\ref{tab:real-summary}. Procedura zwróciła dopasowania dla wszystkich
+rekordów; samo zakończenie optymalizacji nie oznacza potwierdzenia modelu.
+
+\begin{table}[H]
+\centering
+\caption{Statystyki estymowanych parametrów dla 33 par.}
+\label{tab:real-summary}
+\begin{tabular}{lrrrrr}
+\toprule
+Parametr & \(N\) & Średnia & Mediana & Odch. stand. & IQR \\
+\midrule
+\(\gamma\) & 33 & 130{,}681 & 4{,}620 & 411{,}684 & 47{,}670 \\
+\(\mu\) & 33 & 0{,}837 & 0{,}786 & 0{,}885 & 1{,}287 \\
+\(\lambda\) & 33 & 1{,}514 & 1{,}486 & 1{,}065 & 1{,}884 \\
+\(\tau\) [s] & 33 & 0{,}915 & 0{,}690 & 0{,}743 & 0{,}974 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rozkłady z rysunku \ref{fig:distributions} są szerokie. W szczególności
+średnia estymata \(\gamma\) jest znacznie większa od mediany, ponieważ
+nieliczne bardzo duże wartości silnie wpływają na średnią. Dlatego sama
+średnia nie jest tu reprezentatywną miarą typowego wyniku. Mediany
+\(\mu\approx0{,}786\), \(\lambda\approx1{,}486\) i \(\tau\approx0{,}690\) s
+opisują środek rozkładu w granicach zastosowanej procedury i jej
+ograniczeń, nie zaś precyzyjnie zidentyfikowane stałe kierowców.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.95\textwidth]{parameter_distributions.png}
+\caption{Rozkłady estymat parametrów; oś \(\gamma\) ma skalę logarytmiczną.}
+\label{fig:distributions}
+\end{figure}
+
+\subsubsection{Jakość dopasowania i ograniczenia interpretacji}
+
+W 22 z 33 przypadków (około \(66{,}7\%\)) co najmniej jeden z parametrów
+\(\mu,\lambda,\tau\) znalazł się blisko dopuszczalnej granicy. Diagnostyczne
+\(R^2\) przyspieszenia jest nie większe od zera w 15 z 33 przypadków, a jego
+mediana wynosi około \(0{,}028\). Wartość ujemna oznacza, że prognoza
+przyspieszenia wypada gorzej niż stała równa średniej obserwacji. RMSE
+trajektorii wynosi od \(0{,}829\) do \(8{,}869\) m, z medianą \(2{,}571\) m.
+
+W funkcji celu estymatora dopasowywana jest pozycja, nie przyspieszenie.
+Przyspieszenie i \(R^2\) służą wyłącznie do diagnostyki, a pochodne pozycji
+mogą wzmacniać szum. Przykładowo, para \texttt{car\_31} ma najmniejszy błąd
+trajektorii (około \(0{,}829\) m), ale diagnostyczne \(R^2\) przyspieszenia
+wynosi około \(-0{,}121\). Dobre dopasowanie pozycji w całym przedziale
+nie gwarantuje więc poprawnego opisu lokalnej dynamiki. Przebieg tej pary
+przedstawiono na rysunku \ref{fig:best-real}.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.94\textwidth]{best_real_fit.png}
+\caption{Najmniejsze RMSE trajektorii w analizowanych parach: car\_31.
+Przyspieszenie pozostaje słabo opisane (\(R^2\approx-0{,}121\)).}
+\label{fig:best-real}
+\end{figure}
+
+\subsubsection{Pełny zestaw estymat}
+
+Tabela \ref{tab:all-estimates} zawiera wszystkie dopasowania. Wartości
+zaokrąglono do trzech miejsc po przecinku, a \(\gamma\) do trzech cyfr
+znaczących, stosując w całej kolumnie zwykłą notację dziesiętną. Wartości
+\(\mu\) lub \(\lambda\) wyświetlone jako \(0{,}000\)
+mogą być bardzo małe dodatnie liczby albo wyniki numerycznie równe zeru,
+zgodnie z dopuszczonym zakresem optymalizacji. Flaga granicy odnosi się do
+definicji w programie, nie do oceny statystycznej przedziału ufności.
+
+\begin{landscape}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{longtable}{rrrrrrrc}
+\caption{Estymaty parametrów i diagnostyka dla każdej pary pomiarowej.}
+\label{tab:all-estimates}\\
+\toprule
+ID & \(\gamma\) & \(\mu\) & \(\lambda\) & \(\tau\) [s] &
+RMSE traj. [m] & \(R^2_{\mathrm{a}}\) & Granica \\
+\midrule
+\endfirsthead
+\caption[]{Estymaty parametrów i diagnostyka dla każdej pary pomiarowej (cd.).}\\
+\toprule
+ID & \(\gamma\) & \(\mu\) & \(\lambda\) & \(\tau\) [s] &
+RMSE traj. [m] & \(R^2_{\mathrm{a}}\) & Granica \\
+\midrule
+\endhead
+\midrule
+\multicolumn{8}{r}{Ciąg dalszy na następnej stronie}\\
+\endfoot
+\bottomrule
+\endlastfoot
+01 & 0{,}884 & 0{,}001 & 0{,}319 & 2{,}500 & 1{,}374 & -0{,}031 & tak \\
+02 & 326 & 0{,}151 & 2{,}043 & 0{,}403 & 1{,}743 & -0{,}027 & nie \\
+03 & 3{,}95 & 1{,}047 & 1{,}601 & 1{,}300 & 3{,}706 & 0{,}028 & nie \\
+04 & 37{,}6 & 1{,}931 & 3{,}000 & 0{,}690 & 1{,}599 & 0{,}177 & tak \\
+05 & 2{,}47 & 0{,}000 & 0{,}519 & 0{,}380 & 2{,}779 & 0{,}094 & tak \\
+06 & 1{,}43 & 0{,}000 & 0{,}346 & 1{,}860 & 4{,}283 & -0{,}008 & tak \\
+07 & 7{,}75 & 0{,}011 & 1{,}024 & 2{,}500 & 8{,}869 & -0{,}009 & tak \\
+08 & 12{,}3 & 0{,}001 & 1{,}137 & 1{,}019 & 1{,}425 & 0{,}001 & tak \\
+09 & 49{,}5 & 1{,}240 & 2{,}433 & 0{,}520 & 2{,}375 & 0{,}311 & nie \\
+10 & 115 & 1{,}632 & 3{,}000 & 0{,}685 & 1{,}707 & 0{,}077 & tak \\
+11 & 58{,}7 & 0{,}922 & 2{,}351 & 0{,}460 & 2{,}571 & 0{,}138 & nie \\
+12 & 1{,}21 & 1{,}015 & 0{,}688 & 0{,}936 & 4{,}982 & -0{,}648 & nie \\
+13 & 1{,}00 & 2{,}270 & 2{,}121 & 1{,}439 & 2{,}991 & 0{,}046 & nie \\
+14 & 10{,}4 & 1{,}564 & 2{,}403 & 0{,}520 & 5{,}029 & 0{,}223 & nie \\
+15 & 5{,}29 & 1{,}288 & 1{,}486 & 1{,}560 & 3{,}565 & -0{,}107 & nie \\
+16 & 149 & 1{,}948 & 3{,}000 & 2{,}139 & 3{,}998 & 0{,}132 & tak \\
+17 & 2{,}03 & 0{,}000 & 0{,}522 & 0{,}848 & 3{,}258 & 0{,}059 & tak \\
+18 & 2230 & 0{,}800 & 3{,}000 & 0{,}865 & 2{,}430 & -0{,}129 & tak \\
+19 & 1{,}61 & 0{,}000 & 0{,}356 & 0{,}050 & 3{,}381 & -0{,}035 & tak \\
+20 & 2{,}14 & 0{,}280 & 0{,}647 & 1{,}377 & 2{,}689 & -0{,}011 & nie \\
+21 & 4{,}62 & 0{,}012 & 0{,}648 & 0{,}864 & 1{,}855 & -0{,}070 & tak \\
+22 & 2{,}76 & 0{,}000 & 0{,}465 & 0{,}220 & 2{,}783 & 0{,}130 & tak \\
+23 & 1{,}78 & 0{,}000 & 0{,}279 & 0{,}050 & 2{,}117 & -0{,}114 & tak \\
+24 & 43{,}3 & 0{,}983 & 2{,}226 & 0{,}416 & 1{,}330 & -0{,}396 & nie \\
+25 & 0{,}171 & 0{,}715 & 0{,}000 & 1{,}633 & 4{,}304 & 0{,}032 & tak \\
+26 & 6{,}83 & 0{,}005 & 0{,}915 & 0{,}050 & 4{,}674 & 0{,}061 & tak \\
+27 & 159 & 0{,}866 & 2{,}579 & 0{,}143 & 2{,}059 & -1{,}254 & nie \\
+28 & 898 & 0{,}786 & 3{,}000 & 0{,}279 & 1{,}606 & 0{,}124 & tak \\
+29 & 0{,}878 & 3{,}000 & 2{,}120 & 0{,}900 & 2{,}215 & 0{,}151 & tak \\
+30 & 2{,}40 & 3{,}000 & 2{,}309 & 0{,}050 & 2{,}871 & -1{,}098 & tak \\
+31 & 172 & 1{,}477 & 3{,}000 & 2{,}486 & 0{,}829 & -0{,}121 & tak \\
+32 & 0{,}202 & 0{,}671 & 0{,}000 & 0{,}570 & 0{,}916 & 0{,}294 & tak \\
+33 & 2{,}05 & 0{,}000 & 0{,}419 & 0{,}480 & 2{,}353 & 0{,}223 & tak \\
+\end{longtable}
+\end{landscape}
+
+\section{Wnioski}
+
+\begin{enumerate}
+    \item Krótkie hamowanie lidera wywołuje opóźnioną reakcję kolejnych aut.
+          Kolumna częściowo tłumi zaburzenie przy parametrach bazowych, lecz
+          zwiększanie siły hamowania zmniejsza odstępy i może doprowadzić do
+          zderzeń.
+    \item Parametry \(\gamma,\mu,\lambda,\tau\) istotnie zmieniają przebiegi.
+          W analizowanej konfiguracji duża czułość, długie opóźnienie i
+          mniejszy wykładnik odstępu mogą powodować niestabilność lub
+          zderzenia. Wnioski są lokalne dla badanych warunków i zakresów.
+    \item Estymator odtwarza syntetyczną trajektorię i opóźnienie, ale nawet
+          dla poprawnego modelu poszczególne parametry są odzyskiwane z
+          zauważalnym błędem, który rośnie po dodaniu szumu.
+    \item Dla danych rzeczywistych istnieje duży rozrzut estymat: 22 z 33
+          wyników są graniczne, a diagnostyczne \(R^2\) przyspieszenia jest
+          nie większe od zera w 15 przypadkach. Sam status poprawnego
+          zakończenia optymalizacji nie oznacza identyfikowalności ani
+          trafności modelu.
+    \item Przy obecnych danych równanie można traktować jako narzędzie do
+          jakościowej analizy zależności i dopasowania trajektorii, ale
+          wyniki parametrów wymagają ostrożności. Dalsza walidacja powinna
+          obejmować niepewność estymat, testy na innych odcinkach danych,
+          niezależną walidację predykcji oraz analizę wpływu wygładzania,
+          początkowej historii i ograniczeń optymalizatora.
+\end{enumerate}
+
+\renewcommand{\refname}{Źródła}
+\begin{thebibliography}{9}
+\addcontentsline{toc}{section}{Źródła}
+\bibitem{task}
+\emph{Modelowanie Matematyczne, Zadanie projektowe nr 1:
+Modelowanie ruchu drogowego}, instrukcja zespołu nr 4,
+Politechnika Warszawska, semestr zimowy 2026/27.
+
+\bibitem{zen}
+Zen Traffic Data, \url{https://zen-traffic-data.net/}.
+Adres i informacja o niedostępności serwisu w czasie przygotowania
+instrukcji podano w [1].
+
+\bibitem{project}
+Zespół 4, kod MATLAB i dane pomiarowe wykorzystane w projekcie, 2026.
+Pełne listingi programów zamieszczono w aneksie.
+\end{thebibliography}
+
+\appendix
+\section{Listingi opracowanych programów}
+
+Poniżej zamieszczono pełne listingi wszystkich dziewięciu programów MATLAB
+wykorzystanych lub opracowanych w projekcie \cite{project}. Fragmenty kodu
+pozostawiono w oryginalnej postaci.
+
+\lstinputlisting[language=Matlab,caption={\texttt{analyze\_zen\_traffic\_data.m}: analiza danych Zen Traffic Data.}]{../analyze_zen_traffic_data.m}
+\lstinputlisting[language=Matlab,caption={\texttt{column\_metrics.m}: metryki reakcji kolumny.}]{../column_metrics.m}
+\lstinputlisting[language=Matlab,caption={\texttt{estimate\_following\_parameters.m}: estymacja parametrów z pomiarów pozycji.}]{../estimate_following_parameters.m}
+\lstinputlisting[language=Matlab,caption={\texttt{experiment\_braking.m}: eksperyment krótkotrwałego hamowania lidera.}]{../experiment_braking.m}
+\lstinputlisting[language=Matlab,caption={\texttt{heune\_dde.m}: solver DDE metodą Heuna.}]{../heune_dde.m}
+\lstinputlisting[language=Matlab,caption={\texttt{leader\_profile.m}: profil prędkości i położenia lidera.}]{../leader_profile.m}
+\lstinputlisting[language=Matlab,caption={\texttt{run\_all\_estimation.m}: uruchomienie analizy estymacji.}]{../run_all_estimation.m}
+\lstinputlisting[language=Matlab,caption={\texttt{run\_synthetic\_estimation\_test.m}: test estymatora na danych syntetycznych.}]{../run_synthetic_estimation_test.m}
+\lstinputlisting[language=Matlab,caption={\texttt{simulate\_column.m}: symulacja kolumny pojazdów.}]{../simulate_column.m}
+
+\end{document}
