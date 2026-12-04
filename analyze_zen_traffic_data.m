@@ -103,8 +103,15 @@ function [estimates, summary] = analyze_zen_traffic_data()
         nexttile;
         v = plotValues{j};
         v = v(isfinite(v));
-        if ~isempty(v)
-            histogram(v, min(12, max(4, round(sqrt(numel(v))))));
+        nBins = min(12, max(4, round(sqrt(numel(v)))));
+        if ~isempty(v) && j == 1
+            % gamma zmienia się o kilka rzędów wielkości, więc przedziały
+            % histogramu i oś x są w skali logarytmicznej
+            edges = logspace(floor(log10(min(v))), ceil(log10(max(v))), nBins + 1);
+            histogram(v, edges);
+            set(gca, 'XScale', 'log');
+        elseif ~isempty(v)
+            histogram(v, nBins);
         end
         grid on;
         xlabel(plotLabels{j});
@@ -129,7 +136,8 @@ function [estimates, summary] = analyze_zen_traffic_data()
              'DisplayName', 'trajektoria modelu');
         grid on;
         ylabel('x_F [m]');
-        title(sprintf('car_%02d: trajRMSE = %.3f m', bestId, f.trajectoryRMSE));
+        % "\_" - inaczej MATLAB zamienia "_" na indeks dolny (car_31 -> car₃1)
+        title(sprintf('car\\_%02d: trajRMSE = %.3f m', bestId, f.trajectoryRMSE));
         legend('Location', 'best');
         nexttile;
         plot(f.observedAccelerationTime, f.observedAcceleration, 'k-', ...

@@ -105,9 +105,13 @@ function fit = estimate_following_parameters(t, xF, xL, options)
     if numel(tv) < 20
         error('Po odrzuceniu brzegów pozostało zbyt mało próbek.');
     end
-    % Transformacja wymusza fizycznie dopuszczalne zakresy parametrów.
-    gammaMin = 1e-4;
-    gammaMax = 1e4;
+    % Optymalizujemy bezpośrednio parametry [gamma, mu, lambda, tau].
+    % Dopuszczalne zakresy pilnuje funkcja celu: parametry spoza zakresu
+    % dostają bardzo dużą stratę, więc fminsearch od nich ucieka.
+    bounds.gammaMin = 1e-4;
+    bounds.gammaMax = 1e4;
+    bounds.tauMin = tauMin;
+    bounds.tauMax = tauMax;
     starts = [1.0, 1.0, 1.0, min(0.8, 0.8*tauMax); ...
               0.2, 0.5, 0.5, min(0.4, 0.6*tauMax); ...
               5.0, 1.5, 1.5, min(1.5, 0.9*tauMax)];
@@ -120,17 +124,13 @@ function fit = estimate_following_parameters(t, xF, xL, options)
     for k = 1:nStarts
         p0 = starts(k, :);
         p0(4) = min(max(p0(4), tauMin + 1e-5), tauMax - 1e-5);
-        z0 = [log(max(1e-6, (log(p0(1)) - log(gammaMin)) / ...
-                          (log(gammaMax) - log(p0(1))))); ...
-              inv_fraction(p0(2)/3); inv_fraction(p0(3)/3); ...
-              inv_fraction((p0(4)-tauMin)/(tauMax-tauMin))];
-        objective = @(z) trajectory_loss(z, fitTime, fitPosition, tFine, ...
+        objective = @(p) trajectory_loss(p, fitTime, fitPosition, tFine, ...
                                          xLFine, vLFine, xFFine, vFFine, ...
-                                         historyCount, h, scaleX, tauMin, tauMax);
-        [z, loss] = fminsearch(objective, z0, opt);
+                                         historyCount, h, scaleX, bounds);
+        [p, loss] = fminsearch(objective, p0, opt);
         if isfinite(loss) && loss < bestLoss
             bestLoss = loss;
-            bestP = decode_parameters(z, tauMin, tauMax, gammaMin, gammaMax);
+            bestP = p;
         end
     end
 
@@ -194,9 +194,15 @@ function fit = estimate_following_parameters(t, xF, xL, options)
                               bestP(4) > tauMax - 0.02*(tauMax-tauMin);
 end
 
-function loss = trajectory_loss(z, fitTime, fitPosition, tFine, xL, vL, ...
-                                xF, vF, historyCount, h, scaleX, tauMin, tauMax)
-    p = decode_parameters(z, tauMin, tauMax, 1e-4, 1e4);
+function loss = trajectory_loss(p, fitTime, fitPosition, tFine, xL, vL, ...
+                                xF, vF, historyCount, h, scaleX, bounds)
+    % parametry spoza dopuszczalnego zakresu odrzucamy
+    if p(1) < bounds.gammaMin || p(1) > bounds.gammaMax || ...
+       p(2) < 0 || p(2) > 3 || p(3) < 0 || p(3) > 3 || ...
+       p(4) < bounds.tauMin || p(4) > bounds.tauMax
+        loss = realmax('double') / 1e100;
+        return;
+    end
     [xSim, ~] = heune_dde(h, xL, vL, xF(1:historyCount), vF(1:historyCount), ...
                           p(1), p(2), p(3), p(4), 0.1);
     if ~isreal(xSim) || any(~isfinite(xSim(historyCount:end)))
@@ -216,15 +222,4 @@ function loss = trajectory_loss(z, fitTime, fitPosition, tFine, xL, vL, ...
     large = absr > delta;
     rho(large) = delta .* (absr(large) - 0.5*delta);
     loss = mean(rho);
-end
-
-function p = decode_parameters(z, tauMin, tauMax, gammaMin, gammaMax)
-    s = 1 ./ (1 + exp(-max(-30, min(30, z))));
-    p = [exp(log(gammaMin) + s(1)*(log(gammaMax)-log(gammaMin))), ...
-         3*s(2), 3*s(3), tauMin + s(4)*(tauMax-tauMin)];
-end
-
-function z = inv_fraction(s)
-    s = min(max(s, 1e-5), 1-1e-5);
-    z = log(s/(1-s));
 end
