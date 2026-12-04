@@ -69,9 +69,9 @@ function results = run_synthetic_estimation_test()
     for j = 1:numel(noiseLevels)
         f = fits{j};
         nexttile;
-        plot(f.time, f.followerPosition, '.', 'DisplayName', 'pozycja zmierzona');
+        plot(f.time, f.followerPosition, 'b-', 'DisplayName', 'pozycja zmierzona');
         hold on;
-        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r-', ...
+        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r--', 'LineWidth', 1.2, ...
              'DisplayName', 'trajektoria modelu');
         grid on;
         ylabel('x_F [m]');
@@ -83,7 +83,7 @@ function results = run_synthetic_estimation_test()
         plot(f.observedAccelerationTime, f.observedAcceleration, 'k-', ...
              'DisplayName', 'przyspieszenie z pomiaru');
         hold on;
-        plot(f.observedAccelerationTime, f.predictedAcceleration, 'r-', ...
+        plot(f.observedAccelerationTime, f.predictedAcceleration, 'r--', 'LineWidth', 1.2, ...
              'DisplayName', 'model po estymacji');
         grid on;
         ylabel('a_F [m/s^2]');

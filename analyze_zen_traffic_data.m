@@ -130,9 +130,9 @@ function [estimates, summary] = analyze_zen_traffic_data()
         fig = figure('Color', 'w', 'Position', [100 100 1000 900]);
         tiledlayout(3, 1);
         nexttile;
-        plot(f.time, f.followerPosition, '.', 'DisplayName', 'pozycja zmierzona');
+        plot(f.time, f.followerPosition, 'b-', 'DisplayName', 'pozycja zmierzona');
         hold on;
-        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r-', ...
+        plot(f.trajectoryTime, f.simulatedFollowerPosition, 'r--', 'LineWidth', 1.2, ...
              'DisplayName', 'trajektoria modelu');
         grid on;
         ylabel('x_F [m]');
@@ -143,7 +143,7 @@ function [estimates, summary] = analyze_zen_traffic_data()
         plot(f.observedAccelerationTime, f.observedAcceleration, 'k-', ...
              'DisplayName', 'przyspieszenie z pozycji');
         hold on;
-        plot(f.observedAccelerationTime, f.predictedAcceleration, 'r-', ...
+        plot(f.observedAccelerationTime, f.predictedAcceleration, 'r--', 'LineWidth', 1.2, ...
              'DisplayName', 'przyspieszenie modelu');
         grid on;
         ylabel('a_F [m/s^2]');

@@ -20,13 +20,13 @@
 \contentsline {subsubsection}{\numberline {3.1.3}Wpływ parametrów modelu}{4}{subsubsection.3.1.3}%
 \contentsline {paragraph}{Czułość \(\gamma \).}{4}{section*.4}%
 \contentsline {paragraph}{Wykładnik prędkości \(\mu \).}{4}{section*.5}%
-\contentsline {paragraph}{Wykładnik odstępu \(\lambda \).}{4}{section*.6}%
-\contentsline {paragraph}{Opóźnienie \(\tau \).}{4}{section*.7}%
-\contentsline {subsection}{\numberline {3.2}Estymacja parametrów}{10}{subsection.3.2}%
-\contentsline {subsubsection}{\numberline {3.2.1}Walidacja na danych syntetycznych}{10}{subsubsection.3.2.1}%
-\contentsline {subsubsection}{\numberline {3.2.2}Wyniki dla danych rzeczywistych}{10}{subsubsection.3.2.2}%
-\contentsline {subsubsection}{\numberline {3.2.3}Jakość dopasowania i ograniczenia interpretacji}{10}{subsubsection.3.2.3}%
-\contentsline {subsubsection}{\numberline {3.2.4}Pełny zestaw estymat}{13}{subsubsection.3.2.4}%
+\contentsline {paragraph}{Wykładnik odstępu \(\lambda \).}{7}{section*.6}%
+\contentsline {paragraph}{Opóźnienie \(\tau \).}{7}{section*.7}%
+\contentsline {subsection}{\numberline {3.2}Estymacja parametrów}{7}{subsection.3.2}%
+\contentsline {subsubsection}{\numberline {3.2.1}Walidacja na danych syntetycznych}{7}{subsubsection.3.2.1}%
+\contentsline {subsubsection}{\numberline {3.2.2}Wyniki dla danych rzeczywistych}{11}{subsubsection.3.2.2}%
+\contentsline {subsubsection}{\numberline {3.2.3}Jakość dopasowania i ograniczenia interpretacji}{11}{subsubsection.3.2.3}%
+\contentsline {subsubsection}{\numberline {3.2.4}Pełny zestaw estymat}{11}{subsubsection.3.2.4}%
 \contentsline {section}{\numberline {4}Wnioski}{16}{section.4}%
 \contentsline {section}{Źródła}{16}{section*.8}%
 \contentsline {section}{\numberline {A}Listingi opracowanych programów}{16}{appendix.A}%

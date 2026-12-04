@@ -175,7 +175,7 @@ Niech \(F\) oznacza pojazd jadący za pojazdem \(L\). Przyspieszenie pojazdu
     a_F(t) =
     \gamma\,v_F(t)^\mu
     \frac{v_L(t-\tau)-v_F(t-\tau)}
-    {\left|x_L(t-\tau)-x_F(t-\tau)\right|^\lambda}.
+    {\left[x_L(t-\tau)-x_F(t-\tau)\right]^\lambda}.
     \label{eq:following}
 \end{equation}
 Położenie, prędkość i przyspieszenie spełniają
@@ -211,8 +211,10 @@ Symbol & Znaczenie \\
 
 Znaczenie czterech parametrów modelu zestawiono w tabeli
 \ref{tab:model-parameters}. W typowym scenariuszu \(x_L(t)>x_F(t)\), więc
-odstęp jest dodatni.
-Wartość bezwzględna w mianowniku jest zachowana zgodnie z treścią zadania.
+odstęp jest dodatni. Dla niecałkowitych \(\lambda\) potęga
+\(\left[x_L-x_F\right]^\lambda\) jest określona tylko dla dodatniego
+odstępu, dlatego symulacja zatrzymuje się, gdy odstęp spadnie do
+przyjętego progu zderzenia.
 Jeżeli \(\gamma\) ma zapewniać zgodność wymiarową, jego jednostka zależy od
 wykładników: \([\gamma]=\mathrm{m}^{\lambda-\mu}\mathrm{s}^{\mu-1}\).
 W praktycznej implementacji stosuje się też zabezpieczenia numeryczne
@@ -244,12 +246,12 @@ z prędkością predykowaną. Schemat ma postać
     A_n &=
     \gamma v_n^\mu
     \frac{v_L(t_n-\tau)-v_F(t_n-\tau)}
-    {|x_L(t_n-\tau)-x_F(t_n-\tau)|^\lambda},\\
+    {[x_L(t_n-\tau)-x_F(t_n-\tau)]^\lambda},\\
     v_{n+1}^{*} &= v_n+h A_n,\\
     A_{n+1}^{*} &=
     \gamma (v_{n+1}^{*})^\mu
     \frac{v_L(t_{n+1}-\tau)-v_F(t_{n+1}-\tau)}
-    {|x_L(t_{n+1}-\tau)-x_F(t_{n+1}-\tau)|^\lambda},\\
+    {[x_L(t_{n+1}-\tau)-x_F(t_{n+1}-\tau)]^\lambda},\\
     x_{n+1} &= x_n+\frac{h}{2}(v_n+v_{n+1}^{*}),\\
     v_{n+1} &= v_n+\frac{h}{2}(A_n+A_{n+1}^{*}).
 \end{align}
@@ -364,6 +366,14 @@ Po manewrze prędkości powracają w okolice \(v_0\), ale pojazdy pozostają
 przesunięte względem trajektorii niezakłóconej. Oznacza to, że powrót do
 prędkości początkowej nie odwraca utraconego wcześniej dystansu.
 
+Przy parametrach bazowych zaburzenie nie wygasa, lecz narasta wzdłuż
+kolumny. Lider zwalnia o \(6\) m/s, a spadek prędkości kolejnych aut rośnie
+od \(6{,}55\) m/s (auto 1) do \(8{,}12\) m/s (auto 8). Jednocześnie
+najmniejszy odstęp do poprzednika maleje od \(14{,}1\) m do \(11{,}5\) m.
+Każde kolejne auto hamuje więc mocniej niż jego poprzednik i podjeżdża do
+niego bliżej. W ośmioosobowej kolumnie nie dochodzi jeszcze do zderzenia,
+ale w dłuższej kolumnie zaburzenie mogłoby dalej rosnąć.
+
 \begin{figure}[p]
 \centering
 \includegraphics[width=0.93\textwidth]{bazowy.png}
@@ -420,13 +430,29 @@ w czasie. Trajektorie względne dla tej serii porównano na rysunku
 \end{figure}
 
 \paragraph{Wykładnik prędkości \(\mu\).}
-Parametr \(\mu\) skaluje reakcję przez bieżącą prędkość followera. W
-zakresie doświadczenia \(\mu=0{,}5\) daje stopniową odpowiedź, natomiast
-większe wartości prowadzą do znacznie silniejszych zmian i w tej
-konfiguracji do niestabilnych przebiegów oraz zderzeń. Przypadek
-\(\mu=0\) oznacza brak tłumienia reakcji przez bieżącą prędkość i powinien
-być traktowany jako graniczny test numeryczny, nie typowa wartość
-fizyczna.
+Parametr \(\mu\) skaluje reakcję przez czynnik \(v_F^\mu\). Przy prędkości
+\(v_F\approx15\) m/s czynnik ten wynosi \(1\) dla \(\mu=0\), około \(3{,}9\)
+dla \(\mu=0{,}5\), \(15\) dla \(\mu=1\) i około \(58\) dla \(\mu=1{,}5\).
+Ponieważ prędkość jest większa od \(1\) m/s, większe \(\mu\) oznacza
+silniejszą reakcję kierowcy, a mniejsze \(\mu\) --- słabszą. Wyniki układają
+się w trzy zakresy:
+\begin{itemize}
+    \item \(\mu=0\): reakcja jest około 15 razy słabsza niż w przebiegu
+          bazowym. Auto 1 zwalnia tylko o \(1{,}53\) m/s, podczas gdy lider
+          zwalnia o \(6\) m/s, więc nie wyhamowuje i dojeżdża do lidera
+          (zderzenie według kryterium \(2\) m).
+    \item \(\mu=0{,}5\): zaburzenie wygasa wzdłuż kolumny. Spadek prędkości
+          maleje od \(4{,}62\) m/s (auto 1) do \(0{,}99\) m/s (auto 8),
+          a najmniejszy odstęp rośnie od \(6{,}8\) m do \(19{,}3\) m.
+          Najbliżej poprzednika podjeżdża auto 1.
+    \item \(\mu=1{,}5\): reakcja jest zbyt silna. Auta przereagowują,
+          prędkości oscylują z rosnącą amplitudą i zderzają się auta 1--3.
+\end{itemize}
+Przebieg bazowy \(\mu=1\) leży pomiędzy: nie ma zderzeń, ale zaburzenie
+narasta wzdłuż kolumny. Zderzenia pojawiają się więc zarówno przy zbyt
+słabej, jak i przy zbyt silnej reakcji. Wartość czynnika \(v_F^\mu\) zależy
+od jednostek prędkości (tu m/s), dlatego wpływ \(\mu\) należy oceniać
+łącznie z \(\gamma\) i przyjętymi jednostkami.
 Porównanie trajektorii dla różnych wartości \(\mu\) przedstawiono na
 rysunku \ref{fig:mu-trajectories}.
 
@@ -445,12 +471,27 @@ rysunku \ref{fig:mu-trajectories}.
 \end{figure}
 
 \paragraph{Wykładnik odstępu \(\lambda\).}
-Dla dodatniego odstępu większa \(\lambda\) silniej tłumi prawą stronę
-równania, ponieważ odstęp występuje w mianowniku podniesionym do potęgi.
-W badanej siatce zwiększenie \(\lambda\) ogranicza reakcję kolumny, a dla
-największej wartości zaburzenie jest małe. Z kolei \(\lambda=0{,}5\)
-prowadzi do mocnej reakcji i zderzeń. Wniosku tego nie należy uogólniać
-poza użyty zakres i jednostki modelu.
+Odstęp występuje w mianowniku podniesiony do potęgi \(\lambda\). Przy
+odstępie około \(25\) m czynnik \(1/\Delta x^\lambda\) wynosi \(0{,}2\) dla
+\(\lambda=0{,}5\), \(0{,}04\) dla \(\lambda=1\), \(0{,}008\) dla
+\(\lambda=1{,}5\) i \(0{,}0016\) dla \(\lambda=2\). Większe \(\lambda\) oznacza
+więc słabszą reakcję kierowcy. Podobnie jak dla \(\mu\), wyniki układają się
+w trzy zakresy:
+\begin{itemize}
+    \item \(\lambda=0{,}5\): reakcja jest zbyt silna, auta przereagowują
+          i zderzają się auta 1 i 2.
+    \item \(\lambda=1{,}5\): zaburzenie wygasa wzdłuż kolumny. Spadek
+          prędkości maleje od \(4{,}93\) m/s do \(0{,}77\) m/s, a najmniejszy
+          odstęp rośnie od \(6{,}3\) m do \(19{,}5\) m.
+    \item \(\lambda=2\): reakcja jest około 25 razy słabsza niż w przebiegu
+          bazowym. Auto 1 zwalnia tylko o \(2{,}1\) m/s, nie wyhamowuje
+          i zderza się z liderem. Mały spadek prędkości nie oznacza tu
+          łagodnego przebiegu, lecz brak wystarczającej reakcji.
+\end{itemize}
+Przebieg bazowy \(\lambda=1\) leży pomiędzy: bez zderzeń, ale z narastającym
+zaburzeniem. Wartość czynnika \(1/\Delta x^\lambda\) zależy od jednostek
+odstępu (tu metry), dlatego wniosków nie należy przenosić poza użyty zakres
+i jednostki modelu.
 Przebiegi względne dla badanych wartości \(\lambda\) pokazano na rysunku
 \ref{fig:lambda-trajectories}.
 
@@ -543,7 +584,8 @@ trajektorii i przyspieszenia ilustruje rysunek \ref{fig:synthetic}.
 \begin{figure}[p]
 \centering
 \includegraphics[width=0.95\textwidth]{synthetic_fit.png}
-\caption{Dopasowanie trajektorii i przyspieszeń w teście syntetycznym.}
+\caption{Dopasowanie trajektorii i przyspieszeń w teście syntetycznym;
+linie ciągłe --- dane, linie przerywane --- model po estymacji.}
 \label{fig:synthetic}
 \end{figure}
 
@@ -608,7 +650,8 @@ przedstawiono na rysunku \ref{fig:best-real}.
 \centering
 \includegraphics[width=0.94\textwidth]{best_real_fit.png}
 \caption{Najmniejsze RMSE trajektorii w analizowanych parach: car\_31.
-Przyspieszenie pozostaje słabo opisane (\(R^2\approx-0{,}121\)).}
+Przyspieszenie pozostaje słabo opisane (\(R^2\approx-0{,}121\)). Linie
+ciągłe --- pomiar, linie przerywane --- model po estymacji.}
 \label{fig:best-real}
 \end{figure}
 
@@ -684,13 +727,21 @@ RMSE traj. [m] & \(R^2_{\mathrm{a}}\) & Granica \\
 
 \begin{enumerate}
     \item Krótkie hamowanie lidera wywołuje opóźnioną reakcję kolejnych aut.
-          Kolumna częściowo tłumi zaburzenie przy parametrach bazowych, lecz
-          zwiększanie siły hamowania zmniejsza odstępy i może doprowadzić do
-          zderzeń.
+          Przy parametrach bazowych zaburzenie narasta wzdłuż kolumny:
+          spadek prędkości rośnie od \(6{,}55\) do \(8{,}12\) m/s,
+          a najmniejszy odstęp maleje od \(14{,}1\) do \(11{,}5\) m.
+          Zwiększanie siły hamowania dodatkowo zmniejsza odstępy i może
+          doprowadzić do zderzeń.
     \item Parametry \(\gamma,\mu,\lambda,\tau\) istotnie zmieniają przebiegi.
-          W analizowanej konfiguracji duża czułość, długie opóźnienie i
-          mniejszy wykładnik odstępu mogą powodować niestabilność lub
-          zderzenia. Wnioski są lokalne dla badanych warunków i zakresów.
+          Parametry \(\gamma,\mu,\lambda\) wspólnie ustalają siłę reakcji
+          kierowcy i zderzenia pojawiają się na obu krańcach: przy zbyt
+          silnej reakcji (duże \(\gamma\), \(\mu=1{,}5\), \(\lambda=0{,}5\))
+          auta przereagowują, a przy zbyt słabej (\(\mu=0\), \(\lambda=2\))
+          nie wyhamowują przed poprzednikiem. Przy umiarkowanie osłabionej
+          reakcji (małe \(\gamma\), \(\mu=0{,}5\), \(\lambda=1{,}5\))
+          zaburzenie wygasa wzdłuż kolumny. Dłuższe opóźnienie \(\tau\)
+          zmniejsza odstępy i prowadzi do zderzeń. Wnioski są lokalne dla
+          badanych warunków i zakresów.
     \item Estymator odtwarza syntetyczną trajektorię i opóźnienie, ale nawet
           dla poprawnego modelu poszczególne parametry są odzyskiwane z
           zauważalnym błędem, który rośnie po dodaniu szumu.
